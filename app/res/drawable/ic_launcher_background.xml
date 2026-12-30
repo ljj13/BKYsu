@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Huawei's UniHome launcher renders the legacy adaptive measure as a square
+     unless the artwork itself carries the rounded silhouette.  This is the
+     108dp adaptive canvas, with the purple plate matching the launcher's
+     mask geometry: 97dp plate inset 5.5dp, corner radius 23dp.  A launcher
+     that applies its own mask still crops this plate to the system shape. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#693AD9"
+        android:pathData="M28.5,5.5H79.5A23,23 0 0 1 102.5,28.5V79.5A23,23 0 0 1 79.5,102.5H28.5A23,23 0 0 1 5.5,79.5V28.5A23,23 0 0 1 28.5,5.5Z" />
+</vector>

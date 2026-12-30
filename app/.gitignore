@@ -1,0 +1,42 @@
+# Build output
+build/
+dist/
+out/
+*.apk
+*.aab
+*.dex
+*.class
+*.o
+
+# Local signing material — never commit
+.signing/
+*.keystore
+*.jks
+*.pk8
+*.p8
+*.p12
+*.pfx
+*.key
+*.pem
+adbkey
+adbkey.pub
+adbkey.pk8
+keystore.properties
+signing.properties
+
+# Local tool and test output
+.gradle/
+.kotlin/
+__pycache__/
+*.pyc
+*.log
+*.dmesg
+*.klog
+*.png
+*.jpg
+*.jpeg
+*.hprof
+evidence/
+runs/
+screenshots/
+logcat/

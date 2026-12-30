@@ -1,0 +1,7 @@
+build/
+*.o
+*.cmd
+*.mod
+*.mod.c
+*.ko.tmp
+__pycache__/
