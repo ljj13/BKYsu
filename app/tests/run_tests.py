@@ -90,8 +90,8 @@ def main() -> int:
     manifest = (root / "AndroidManifest.xml").read_text(encoding="utf-8")
     for needle in [
         'package="org.bky.bkysu"',
-        'android:versionCode="1"',
-        'android:versionName="1.0.0"',
+        'android:versionCode="2"',
+        'android:versionName="1.0.1"',
         'android:extractNativeLibs="true"',
         'android:name=".MainActivity"',
         'android:name="org.bky.bkysu.KeepAliveService"',
@@ -105,9 +105,9 @@ def main() -> int:
 
     # 3. Required build/test documentation.
     for rel, needles in {
-        "build.ps1": ["$KeystorePath", "$KeystorePassword", "$KeyAlias", "$KeyPassword", "BKYSU_KEYSTORE", "BKYSU_KEYSTORE_PASS", "BKYSU_KEY_ALIAS", "BKYSU_KEY_PASS", "local-release.keystore", "dist/BKYsu-v1.0.0.apk"],
+        "build.ps1": ["$KeystorePath", "$KeystorePassword", "$KeyAlias", "$KeyPassword", "BKYSU_KEYSTORE", "BKYSU_KEYSTORE_PASS", "BKYSU_KEY_ALIAS", "BKYSU_KEY_PASS", "local-release.keystore", "dist/BKYsu-v1.0.1.apk"],
         ".gitignore": [".signing/", "*.keystore", "*.pk8", "*.jks", "build/", "dist/", "*.log"],
-        "README.md": ["BKYsu", "1.0.0", "build.ps1", "BKYSU_KEYSTORE"],
+        "README.md": ["BKYsu", "1.0.1", "build.ps1", "BKYSU_KEYSTORE"],
     }.items():
         path = root / rel
         if not path.is_file():
@@ -184,16 +184,13 @@ def main() -> int:
 
     # 8. Compile and run the pure-JDK runtime harness against the real Kotlin sources.
     kotlin_lib = args.kotlin_lib.resolve()
-    compilers = sorted(kotlin_lib.glob("kotlin-compiler-embeddable-*.jar"))
-    stdlibs = sorted(kotlin_lib.glob("kotlin-stdlib-*.jar"))
-    if not compilers or not stdlibs:
-        fail(f"kotlin-compiler-embeddable-*.jar / kotlin-stdlib-*.jar not found in {kotlin_lib}")
+    compilers = sorted(p for p in kotlin_lib.glob("kotlin-compiler-embeddable-*.jar") if p.is_file())
+    stdlibs = sorted(p for p in kotlin_lib.glob("kotlin-stdlib-[0-9]*.jar") if p.is_file())
+    if len(compilers) != 1 or len(stdlibs) != 1:
+        fail(f"expected exactly one kotlin-compiler-embeddable-*.jar and one kotlin-stdlib-[0-9]*.jar in {kotlin_lib}")
     if compilers[0].stat().st_size == 0 or stdlibs[0].stat().st_size == 0:
         fail("Kotlin compiler or stdlib jar is empty")
     stdlib = stdlibs[0]
-    if not (kotlin_lib / "kotlin-compiler-embeddable.properties").is_file():
-        # Still usable when only the jars are present.
-        pass
     temp = Path(tempfile.mkdtemp(prefix="bkysu-tests-"))
     try:
         out = temp / "classes"

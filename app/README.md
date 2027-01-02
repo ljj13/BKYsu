@@ -1,4 +1,4 @@
-# BKYsu 1.0.0 Android client
+# BKYsu 1.0.1 Android client
 
 BKYsu is a self-contained Android client for the BKYsu kernel module on
 `BKY-W20` / `BKY-W20N` devices running kernel `5.10.43`. The app is written in
@@ -37,10 +37,10 @@ Explicit paths and options:
 pwsh -File app/build.ps1 `
   -Sdk 'D:\Android\Sdk' `
   -JavaHome 'C:\Program Files\Java\jdk-21' `
-  -Output 'dist\BKYsu-v1.0.0.apk'
+  -Output 'dist\BKYsu-v1.0.1.apk'
 ```
 
-Default output: `app/dist/BKYsu-v1.0.0.apk`. Intermediate files under
+Default output: `app/dist/BKYsu-v1.0.1.apk`. Intermediate files under
 `app/build/` are removed unless `-KeepIntermediates` is passed. `-SkipTests`
 skips the source-level test pass.
 
@@ -68,7 +68,7 @@ testing only. Delete `app/.signing/` to rotate it. `.gitignore` excludes
 ## Install and use
 
 ```powershell
-adb install -r app\dist\BKYsu-v1.0.0.apk
+adb install -r app\dist\BKYsu-v1.0.1.apk
 ```
 
 1. Launch **BKYsu**. It validates the device model/kernel and checks for the
@@ -135,7 +135,7 @@ also verifies payload hashes, manifest identity and `extractNativeLibs`, scans
 app text files for retired names and serial reads, and (with `--apk`) confirms
 the APK contains exactly the five pinned native payloads. The build asserts
 `apksigner verify`, `zipalign -c -p 4`, and `aapt2 dump badging` version
-`1.0.0` (`versionCode 1`, package `org.bky.bkysu`).
+`1.0.1` (`versionCode 2`, package `org.bky.bkysu`).
 
 Run only the source checks:
 

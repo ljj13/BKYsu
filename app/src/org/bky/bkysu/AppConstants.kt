@@ -4,8 +4,8 @@ import java.util.Collections
 
 /** Release identity, device scope, and the pinned payload set. */
 internal object AppConstants {
-    const val VERSION_NAME = "1.0.0"
-    const val VERSION_CODE = 1
+    const val VERSION_NAME = "1.0.1"
+    const val VERSION_CODE = 2
     const val PACKAGE_NAME = "org.bky.bkysu"
     const val MANAGER_PACKAGE = "me.weishu.kernelsu"
     const val MANAGER_ACTIVITY = "me.weishu.kernelsu/.ui.MainActivity"

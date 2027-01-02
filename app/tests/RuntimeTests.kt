@@ -25,8 +25,8 @@ object RuntimeTests {
 
     @JvmStatic
     fun main(args: Array<String>) {
-        check("1.0.0" == AppConstants.VERSION_NAME, "versionName 1.0.0")
-        check(AppConstants.VERSION_CODE == 1, "versionCode 1")
+        check("1.0.1" == AppConstants.VERSION_NAME, "versionName 1.0.1")
+        check(AppConstants.VERSION_CODE == 2, "versionCode 2")
         check("org.bky.bkysu" == AppConstants.PACKAGE_NAME, "package org.bky.bkysu")
         check(AppConstants.KERNEL_PREFIX.startsWith("5.10.43"), "kernel family pin")
         check(AppConstants.DEVICE_MODELS.contains("BKY-W20") && AppConstants.DEVICE_MODELS.contains("BKY-W20N"), "accepted device models")

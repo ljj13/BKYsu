@@ -1,4 +1,4 @@
-# BKYsu v1.0.0
+# BKYsu v1.0.1
 
 BKYsu 是面向 **HUAWEI MatePad Air（产品名 BKY-W20N，内核 Linux 5.10.43）** 的设备端 KernelSU 兼容激活工具。它在设备上加载内置内核模块 `bkyksu_remote.ko`，使 KernelSU 风格的 `su` 与模块管理在**当前开机周期内**可用。
 
@@ -78,7 +78,7 @@ flowchart TD
 ```powershell
 cd app
 .\build.ps1
-# 输出：app\dist\BKYsu-v1.0.0.apk
+# 输出：app\dist\BKYsu-v1.0.1.apk
 ```
 
 `app/build.ps1` 参数：
@@ -92,7 +92,7 @@ cd app
 | `-KeystorePassword <pwd>` | `BKYSU_KEYSTORE_PASS` | keystore 口令 |
 | `-KeyAlias <alias>` | `BKYSU_KEY_ALIAS` | 签名密钥别名 |
 | `-KeyPassword <pwd>` | `BKYSU_KEY_PASS` | 密钥口令 |
-| `-Output <path>` | — | APK 输出路径，默认 `dist/BKYsu-v1.0.0.apk`（相对 `app/`） |
+| `-Output <path>` | — | APK 输出路径，默认 `dist/BKYsu-v1.0.1.apk`（相对 `app/`） |
 | `-Python <exe>` | — | Python 3 可执行文件；缺省从 PATH 查找 `python` / `python3` |
 | `-SkipTests` | — | 跳过第 2 步源码级测试 |
 | `-KeepIntermediates` | — | 保留构建中间目录（默认成功后清理） |
@@ -127,7 +127,7 @@ python app\tests\run_tests.py --app-root app --kotlin-lib "<Gradle>\lib" --java 
 在仓库根目录：
 
 ```powershell
-adb install -r app\dist\BKYsu-v1.0.0.apk
+adb install -r app\dist\BKYsu-v1.0.1.apk
 ```
 
 ### 3. 首次配对（两种可用路径）

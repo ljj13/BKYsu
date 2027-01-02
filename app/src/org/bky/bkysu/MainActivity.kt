@@ -34,7 +34,7 @@ import java.util.concurrent.Executors
 import rikka.shizuku.Shizuku
 
 /**
- * BKYsu 1.0.0 single-screen client. All views are plain android.widget views
+ * BKYsu single-screen client. All views are plain android.widget views
  * and all transports run off the main thread.
  */
 internal class MainActivity : Activity(), BkysuBackend.Listener,
@@ -116,7 +116,8 @@ internal class MainActivity : Activity(), BkysuBackend.Listener,
         hostView.addView(root, FrameLayout.LayoutParams(UiKit.MATCH, UiKit.MATCH))
         hostView.fitsSystemWindows = false
 
-        val compactTitle = ui.label("BKYsu 1.0.0", 20, ui.ink, true)
+        val versionTitle = "BKYsu " + AppConstants.VERSION_NAME
+        val compactTitle = ui.label(versionTitle, 20, ui.ink, true)
         compactTitle.gravity = Gravity.CENTER
         compactTitle.minimumHeight = ui.dp(56)
         compactTitle.alpha = 0f
@@ -124,7 +125,7 @@ internal class MainActivity : Activity(), BkysuBackend.Listener,
 
         val heading = ui.row()
         ui.pad(heading, 14, 5)
-        ui.put(heading, ui.label("BKYsu 1.0.0", 32, ui.ink, false), 0, 0, 1f)
+        ui.put(heading, ui.label(versionTitle, 32, ui.ink, false), 0, 0, 1f)
         heading.addView(ui.label("LIVE", 12, ui.subtle, true))
 
         val pageView = ui.column()

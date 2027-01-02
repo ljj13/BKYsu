@@ -5,7 +5,7 @@ param(
     [string]$KeystorePassword = "",
     [string]$KeyAlias = "",
     [string]$KeyPassword = "",
-    [string]$Output = "dist/BKYsu-v1.0.0.apk",
+    [string]$Output = "dist/BKYsu-v1.0.1.apk",
     [string]$Python = "",
     [string]$KotlinLib = "",
     [switch]$SkipTests,
@@ -92,8 +92,8 @@ if (-not $KotlinLib) {
     }
     foreach ($candidate in $candidates) {
         if (-not $candidate -or -not (Test-Path $candidate)) { continue }
-        $compiler = Get-ChildItem $candidate -Filter "kotlin-compiler-embeddable-*.jar" -ErrorAction SilentlyContinue | Select-Object -First 1
-        $stdlib = Get-ChildItem $candidate -Filter "kotlin-stdlib-*.jar" -ErrorAction SilentlyContinue | Select-Object -First 1
+        $compiler = Get-ChildItem -LiteralPath $candidate -Filter "kotlin-compiler-embeddable-*.jar" -File -ErrorAction SilentlyContinue | Select-Object -First 1
+        $stdlib = Get-ChildItem -LiteralPath $candidate -Filter "kotlin-stdlib-*.jar" -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^kotlin-stdlib-[0-9]' } | Select-Object -First 1
         if ($compiler -and $stdlib) { $KotlinLib = (Resolve-Path $candidate).Path; break }
     }
     if (-not $KotlinLib) {
@@ -101,11 +101,13 @@ if (-not $KotlinLib) {
     }
 }
 $KotlinLib = (Resolve-Path $KotlinLib).Path
-$kotlinCompilerJar = Get-ChildItem $KotlinLib -Filter "kotlin-compiler-embeddable-*.jar" -ErrorAction SilentlyContinue | Select-Object -First 1
-$kotlinStdlibJar = Get-ChildItem $KotlinLib -Filter "kotlin-stdlib-*.jar" -ErrorAction SilentlyContinue | Select-Object -First 1
-if (-not $kotlinCompilerJar -or -not $kotlinStdlibJar) {
+$kotlinCompilers = @(Get-ChildItem -LiteralPath $KotlinLib -Filter "kotlin-compiler-embeddable-*.jar" -File -ErrorAction SilentlyContinue | Sort-Object Name)
+$kotlinStdlibs = @(Get-ChildItem -LiteralPath $KotlinLib -Filter "kotlin-stdlib-*.jar" -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^kotlin-stdlib-[0-9]' } | Sort-Object Name)
+if ($kotlinCompilers.Count -ne 1 -or $kotlinStdlibs.Count -ne 1) {
     throw "KotlinLib must contain kotlin-compiler-embeddable-*.jar and kotlin-stdlib-*.jar: $KotlinLib"
 }
+$kotlinCompilerJar = $kotlinCompilers[0]
+$kotlinStdlibJar = $kotlinStdlibs[0]
 
 $buildToolsRoot = Join-Path $Sdk "build-tools"
 $buildTools = Get-ChildItem $buildToolsRoot -Directory | Sort-Object { try { [version]$_.Name } catch { [version]"0.0" } } -Descending | Select-Object -First 1
@@ -285,8 +287,8 @@ if ($LASTEXITCODE -ne 0) { throw "signature verification failed" }
 if ($LASTEXITCODE -ne 0) { throw "zipalign check failed" }
 $badging = (& $aapt2 dump badging $apk 2>&1) | Out-String
 if ($LASTEXITCODE -ne 0) { throw "aapt2 dump badging failed" }
-if ($badging -notmatch "package: name='org\.bky\.bkysu' versionCode='1' versionName='1\.0\.0'") {
-    throw "APK identity does not match org.bky.bkysu / versionCode 1 / versionName 1.0.0."
+if ($badging -notmatch "package: name='org\.bky\.bkysu' versionCode='2' versionName='1\.0\.1'") {
+    throw "APK identity does not match org.bky.bkysu / versionCode 2 / versionName 1.0.1."
 }
 $badging -split "`r?`n" | Where-Object { $_ -match "^package:|^sdkVersion:|^targetSdkVersion:|^application-label:|^launchable-activity:|^native-code:" } | ForEach-Object { Write-Host $_ }
 $verifyArgs = @((Join-Path $root "tools\verify_apk.py"), "--apk", $apk)
