@@ -22,7 +22,7 @@ BKYsu 是面向 **HUAWEI MatePad Air（产品名 BKY-W20N，内核 Linux 5.10.43
 
 ```mermaid
 flowchart TD
-    subgraph APP["Android App（包名 org.bky.bkysu，应用沙箱，Java）"]
+    subgraph APP["Android App（包名 org.bky.bkysu，应用沙箱，Kotlin）"]
         UI["界面：发起本机握手并激活 / 重新执行激活链路<br/>本机 ADB 密钥与配对 / 运行日志与高级选项"]
         KEY["沙箱内生成 2048-bit RSA ADB 密钥对<br/>files/keys/adbkey.pk8 + adbkey.pub"]
         ADBC["应用内 ADB 客户端（Kotlin）<br/>本机 5555 握手"]
