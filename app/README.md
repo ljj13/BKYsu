@@ -1,9 +1,11 @@
 # BKYsu 1.0.0 Android client
 
 BKYsu is a self-contained Android client for the BKYsu kernel module on
-`BKY-W20` / `BKY-W20N` devices running kernel `5.10.43`. The app is plain Java
-and Android views: no Gradle, Kotlin, network service, account, or private build
-input is required. The only privileged chain is:
+`BKY-W20` / `BKY-W20N` devices running kernel `5.10.43`. The app is written in
+Kotlin and Android views: no Gradle project, network service, account, or
+private build input is required; the build only needs the Kotlin compiler and
+stdlib jars from a local Gradle distribution (or `-KotlinLib`). The only
+privileged chain is:
 
 ```
 Bootstrap Carrier -> BKYsu Kernel Module -> native su / KernelSU manager
@@ -14,6 +16,10 @@ Bootstrap Carrier -> BKYsu Kernel Module -> native su / KernelSU manager
 Requirements:
 
 - JDK 17 or newer (tested with OpenJDK 21) with `javac`, `jar`, `keytool`
+- Kotlin compiler 2.x (auto-discovered from `KOTLIN_LIB`, `GRADLE_HOME\lib`,
+  or the Gradle wrapper cache; or pass `-KotlinLib <dir>` with
+  `kotlin-compiler-embeddable-*.jar` and `kotlin-stdlib-*.jar`, tested with
+  Kotlin 2.4.0)
 - Android SDK with build-tools and a stable platform (`android-35` preferred)
 - Python 3
 
@@ -120,9 +126,10 @@ and module list. All operations are asynchronous; logs stay on the device UI.
 ## Tests and verification
 
 `app/build.ps1` runs `tests/run_tests.py` before packaging and after signing
-(unless `-SkipTests`). The script compiles `AdbClient.java`,
-`AppConstants.java`, and `tests/RuntimeTests.java` with the same JDK and
-checks: release pins, RSA-2048 key uniqueness, Android ADB public-key layout,
+(unless `-SkipTests`). The script compiles `AdbClient.kt`,
+`AppConstants.kt`, and `tests/RuntimeTests.kt` with the Kotlin compiler from
+`-KotlinLib` (or the auto-discovered Gradle lib) and checks: release pins,
+RSA-2048 key uniqueness, Android ADB public-key layout,
 fingerprint format and derivation, PEM/DER round-trips, and token signing. It
 also verifies payload hashes, manifest identity and `extractNativeLibs`, scans
 app text files for retired names and serial reads, and (with `--apk`) confirms
@@ -134,18 +141,18 @@ Run only the source checks:
 
 ```powershell
 python app\tests\run_tests.py --app-root app `
-  --javac "$env:JAVA_HOME\bin\javac.exe" --java "$env:JAVA_HOME\bin\java.exe"
+  --kotlin-lib "<Gradle>\lib" --java "$env:JAVA_HOME\bin\java.exe"
 ```
 
 ## Layout
 
-- `src/org/bky/bkysu/` — Java activity, plain-View UI, transports, key store,
+- `src/org/bky/bkysu/` — Kotlin activity, plain-View UI, transports, key store,
   activation pipeline, provisioning, boot fuse, foreground watchdog.
 - `res/`, `AndroidManifest.xml` — app resources and manifest.
 - `runtime/payloads/` — five pinned arm64 native libraries.
 - `runtime/shizuku/` — unmodified Shizuku 13.1.5 runtime jars.
 - `tools/` — APK packaging and listing verification scripts.
-- `tests/` — pure-JDK runtime tests and source checks.
+- `tests/` — Kotlin/JVM runtime tests and source checks.
 - `third_party/` — notices and license texts.
 
 The app is arm64-v8a only and targets Android 9 (API 28), matching the device

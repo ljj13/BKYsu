@@ -4,7 +4,7 @@ BKYsu 是面向 **HUAWEI MatePad Air（产品名 BKY-W20N，内核 Linux 5.10.43
 
 - **不刷机**：不写 boot / vendor_boot / super 等任何物理分区，不改动系统镜像。
 - **单周期生效**：激活只存在于本次开机；**重启后模块随内存消失，需要重新激活**。
-- **设备端完成**：激活由手机上的 App（含纯 Java 的 ADB 客户端实现）与内核模块完成，不依赖电脑常驻，也没有外部可执行 helper 依赖。
+- **设备端完成**：激活由手机上的 App（含 Kotlin 实现的 ADB 客户端）与内核模块完成，不依赖电脑常驻，也没有外部可执行 helper 依赖。
 
 ## 状态与特性
 
@@ -25,7 +25,7 @@ flowchart TD
     subgraph APP["Android App（包名 org.bky.bkysu，应用沙箱，Java）"]
         UI["界面：发起本机握手并激活 / 重新执行激活链路<br/>本机 ADB 密钥与配对 / 运行日志与高级选项"]
         KEY["沙箱内生成 2048-bit RSA ADB 密钥对<br/>files/keys/adbkey.pk8 + adbkey.pub"]
-        ADBC["应用内 ADB 客户端（纯 Java）<br/>本机 5555 握手"]
+        ADBC["应用内 ADB 客户端（Kotlin）<br/>本机 5555 握手"]
         WD["前台 watchdog 服务<br/>失活时自动恢复"]
     end
     subgraph DEV["设备端 HUAWEI MatePad Air BKY-W20N · Linux 5.10.43"]
@@ -73,7 +73,7 @@ flowchart TD
 
 ### 1. 构建 APK
 
-要求：PowerShell 7+（Windows PowerShell 7+，或跨平台 pwsh 7+）、JDK 17 或更新版本（以 OpenJDK 21 验证；需要 `javac`、`jar`、`keytool`）、Android SDK（Build-Tools 提供 `aapt2`、`d8`、`zipalign`、`apksigner`，以及 stable Platform；优先 `android-35`，否则取已安装的最高版本）、Python 3（打包、测试与验证脚本）。构建只调用 `aapt2 / javac / d8 / zipalign / apksigner`，不需要 Gradle、Kotlin、联网下载或私钥输入。
+要求：PowerShell 7+（Windows PowerShell 7+，或跨平台 pwsh 7+）、JDK 17 或更新版本（以 OpenJDK 21 验证；需要 `javac`、`jar`、`keytool`）、Kotlin 编译器 2.x（`kotlin-compiler-embeddable-*.jar` 与 `kotlin-stdlib-*.jar`，以 Kotlin 2.4.0 验证；脚本从 `-KotlinLib`、`KOTLIN_LIB`、`GRADLE_HOME\lib` 或 Gradle wrapper 缓存自动发现，直接调用 `K2JVMCompiler`，不需要联网下载）、Android SDK（Build-Tools 提供 `aapt2`、`d8`、`zipalign`、`apksigner`，以及 stable Platform；优先 `android-35`，否则取已安装的最高版本）、Python 3（打包、测试与验证脚本）。构建只调用 `aapt2 / javac / K2JVMCompiler / d8 / zipalign / apksigner`。
 
 ```powershell
 cd app
@@ -87,6 +87,7 @@ cd app
 |---|---|---|
 | `-Sdk <ANDROID_SDK>` | `ANDROID_SDK_ROOT` / `ANDROID_HOME`、常见安装路径 | Android SDK 根目录（需含 `platforms` 与 `build-tools`） |
 | `-JavaHome <JDK>` | `JAVA_HOME`、PATH 上的 `javac` | JDK 根目录（JDK 17+，以 OpenJDK 21 验证） |
+| `-KotlinLib <dir>` | `KOTLIN_LIB`、`GRADLE_HOME\lib`、Gradle wrapper 缓存 | 含 `kotlin-compiler-embeddable-*.jar` 与 `kotlin-stdlib-*.jar` 的目录 |
 | `-KeystorePath <file>` | `BKYSU_KEYSTORE` | 签名 keystore 路径；缺省用本地自签名密钥 |
 | `-KeystorePassword <pwd>` | `BKYSU_KEYSTORE_PASS` | keystore 口令 |
 | `-KeyAlias <alias>` | `BKYSU_KEY_ALIAS` | 签名密钥别名 |
@@ -98,7 +99,7 @@ cd app
 
 命令行参数优先于环境变量；未提供 `-KeyPassword` / `BKYSU_KEY_PASS` 时，密钥口令回退为 keystore 口令。
 
-构建流程（脚本打印 `1/9` … `9/9` 九步）：校验固定载荷 SHA-256 → 运行源码级测试（可 `-SkipTests` 跳过）→ `aapt2` 编译资源 → `javac` 编译 Java 源码 → `d8` 生成 dex（含 Shizuku runtime 类）→ 打包资源、dex 与以 stored 方式存放的原生载荷 → `zipalign` → `apksigner` 签名 → `tools/verify_apk.py` 验证签名、对齐、包身份与载荷范围。成功时末尾打印 `APK: <path>`、`Bytes: <n>`、`SHA-256: <hex>`。
+构建流程（脚本打印 `1/9` … `9/9` 九步）：校验固定载荷 SHA-256 → 运行源码级测试（可 `-SkipTests` 跳过）→ `aapt2` 编译资源 → `javac` 编译 R.java 后由 `K2JVMCompiler` 编译全部 Kotlin 源码 → `d8` 生成 dex（含 Shizuku runtime 类与 Kotlin stdlib）→ 打包资源、dex 与以 stored 方式存放的原生载荷 → `zipalign` → `apksigner` 签名 → `tools/verify_apk.py` 验证签名、对齐、包身份与载荷范围。成功时末尾打印 `APK: <path>`、`Bytes: <n>`、`SHA-256: <hex>`。
 
 示例：
 
@@ -115,10 +116,10 @@ $env:BKYSU_KEY_PASS      = "<KEY_PASSWORD>"
 - 未提供 keystore 时，首次构建自动生成被忽略的 `app/.signing/local-release.keystore`（RSA 2048，有效期 10000 天，`CN=BKYsu Local Release, O=BKYsu, C=CN`），随机口令写入同目录的 `app/.signing/local-release.password`；该密钥**仅适合本地测试签名**，不是受信任的公开签名身份。删除 `app/.signing/` 可轮换本地密钥。keystore 与口令文件永不进入仓库。
 - 构建固定校验载荷 SHA-256：随包模块 `libbkyone_module.so` 必须等于下文的 `6832e856…b932`，其余载荷（carrier / ctl / getprop / sample）与构建脚本内的固定值一致，否则构建失败。
 
-源码级测试（`app/tests/run_tests.py`）在打包前与签名后各运行一次（`-SkipTests` 可跳过），使用同一 JDK 编译 `AdbClient.java`、`AppConstants.java` 与 `tests/RuntimeTests.java`，检查发布固定哈希、RSA-2048 密钥唯一性、Android ADB 公钥行格式、指纹推导、PEM/DER 往返、token 签名、载荷哈希、manifest 身份与 `extractNativeLibs`，并检查 APK 内恰好包含 5 个固定原生载荷。也可单独运行源码检查：
+源码级测试（`app/tests/run_tests.py`）在打包前与签名后各运行一次（`-SkipTests` 可跳过），使用 `--kotlin-lib` 指定的 Kotlin 编译器编译 `AdbClient.kt`、`AppConstants.kt` 与 `tests/RuntimeTests.kt`，检查发布固定哈希、RSA-2048 密钥唯一性、Android ADB 公钥行格式、指纹推导、PEM/DER 往返、token 签名、载荷哈希、manifest 身份与 `extractNativeLibs`，并检查 APK 内恰好包含 5 个固定原生载荷。也可单独运行源码检查：
 
 ```powershell
-python app\tests\run_tests.py --app-root app --javac "<JDK>\bin\javac.exe" --java "<JDK>\bin\java.exe"
+python app\tests\run_tests.py --app-root app --kotlin-lib "<Gradle>\lib" --java "<JDK>\bin\java.exe"
 ```
 
 ### 2. 安装
@@ -182,14 +183,14 @@ adb install -r app\dist\BKYsu-v1.0.0.apk
 
 ```text
 .
-├── app/                        Android 客户端（org.bky.bkysu，Java UI，无 Gradle）
+├── app/                        Android 客户端（org.bky.bkysu，Kotlin 源码，无 Gradle 工程）
 │   ├── AndroidManifest.xml
-│   ├── build.ps1               构建入口（aapt2 / javac / d8 / zipalign / apksigner）
-│   ├── src/org/bky/bkysu/      界面、激活流程、纯 Java ADB 客户端、密钥库、shell 通道
+│   ├── build.ps1               构建入口（aapt2 / javac / K2JVMCompiler / d8 / zipalign / apksigner）
+│   ├── src/org/bky/bkysu/      界面、激活流程、Kotlin ADB 客户端、密钥库、shell 通道
 │   ├── runtime/payloads/       libbkyone_module.so / carrier / ctl / getprop / sample
 │   ├── runtime/shizuku/        Shizuku 运行时 jar
 │   ├── res/                    资源与图标
-│   ├── tests/                  run_tests.py + RuntimeTests.java（纯 JDK 运行时测试与源码检查）
+│   ├── tests/                  run_tests.py + RuntimeTests.kt（JVM 运行时测试与源码检查）
 │   ├── tools/                  package_apk.py / verify_apk.py
 │   ├── third_party/            THIRD_PARTY_NOTICES.md + licenses/Apache-2.0.txt
 │   ├── .gitignore              排除 build/、dist/、.signing/、本地密钥与日志

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Source-level release tests plus a pure-JDK identity/fingerprint harness."""
+"""Source-level release tests plus a pure-JDK identity/fingerprint harness.
+
+The runtime harness is compiled from the real Kotlin sources (AdbClient.kt,
+AppConstants.kt, RuntimeTests.kt) with the Kotlin compiler found in --kotlin-lib.
+"""
 from __future__ import annotations
 
 import argparse
@@ -45,7 +49,7 @@ BANNED = [
 ]
 BANNED_RE = [re.compile(re.escape(x), re.IGNORECASE) for x in BANNED]
 TRIAL_RE = re.compile(r"\bround[-_ ]?\d+\b", re.IGNORECASE)
-TEXT_SUFFIXES = {".java", ".xml", ".ps1", ".py", ".md", ".txt", ".gitignore", ".properties", ".json"}
+TEXT_SUFFIXES = {".kt", ".java", ".xml", ".ps1", ".py", ".md", ".txt", ".gitignore", ".properties", ".json"}
 SKIP_DIRS = {".git", "build", "dist", ".signing", ".gradle", ".kotlin", "__pycache__", "runtime"}
 
 
@@ -56,16 +60,16 @@ def fail(message: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--app-root", required=True, type=Path)
-    parser.add_argument("--javac", required=True)
+    parser.add_argument("--kotlin-lib", required=True, type=Path)
     parser.add_argument("--java", required=True)
     parser.add_argument("--apk", type=Path)
     args = parser.parse_args()
     root = args.app_root.resolve()
     checks = 0
 
-    # 1. Release pins parsed from AppConstants.java and verified against the payloads.
-    constants = (root / "src/org/bky/bkysu/AppConstants.java").read_text(encoding="utf-8")
-    pins = re.findall(r'new Payload\("([^"]+)",\s*"([0-9a-f]{64})",\s*(\d+)L\)', constants)
+    # 1. Release pins parsed from AppConstants.kt and verified against the payloads.
+    constants = (root / "src/org/bky/bkysu/AppConstants.kt").read_text(encoding="utf-8")
+    pins = re.findall(r'Payload\("([^"]+)",\s*"([0-9a-f]{64})",\s*(\d+)L\)', constants)
     if len(pins) != 5:
         fail(f"expected five payload pins, got {len(pins)}")
     names = {p[0] for p in pins}
@@ -178,22 +182,45 @@ def main() -> int:
                     fail(f"secret/log entry in APK: {n}")
         checks += 1
 
-    # 8. Compile and run the pure-JDK runtime harness against the real source files.
+    # 8. Compile and run the pure-JDK runtime harness against the real Kotlin sources.
+    kotlin_lib = args.kotlin_lib.resolve()
+    compilers = sorted(kotlin_lib.glob("kotlin-compiler-embeddable-*.jar"))
+    stdlibs = sorted(kotlin_lib.glob("kotlin-stdlib-*.jar"))
+    if not compilers or not stdlibs:
+        fail(f"kotlin-compiler-embeddable-*.jar / kotlin-stdlib-*.jar not found in {kotlin_lib}")
+    if compilers[0].stat().st_size == 0 or stdlibs[0].stat().st_size == 0:
+        fail("Kotlin compiler or stdlib jar is empty")
+    stdlib = stdlibs[0]
+    if not (kotlin_lib / "kotlin-compiler-embeddable.properties").is_file():
+        # Still usable when only the jars are present.
+        pass
     temp = Path(tempfile.mkdtemp(prefix="bkysu-tests-"))
     try:
         out = temp / "classes"
         out.mkdir(parents=True, exist_ok=True)
         sources = [
-            root / "src/org/bky/bkysu/AdbClient.java",
-            root / "src/org/bky/bkysu/AppConstants.java",
-            root / "tests/RuntimeTests.java",
+            root / "src/org/bky/bkysu/AdbClient.kt",
+            root / "src/org/bky/bkysu/AppConstants.kt",
+            root / "tests/RuntimeTests.kt",
         ]
-        cmd = [args.javac, "-encoding", "UTF-8", "-source", "8", "-target", "8", "-Xlint:-options", "-nowarn", "-d", str(out)] + [str(s) for s in sources]
+        for s in sources:
+            if not s.is_file():
+                fail(f"runtime harness source missing: {s}")
+        cmd = [
+            args.java,
+            "-cp", os.path.join(str(kotlin_lib), "*"),
+            "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+            "-no-stdlib", "-no-reflect", "-jvm-target", "1.8", "-nowarn",
+            "-classpath", str(stdlib), "-d", str(out),
+        ] + [str(s) for s in sources]
         proc = subprocess.run(cmd, text=True, capture_output=True)
         if proc.returncode != 0:
             sys.stderr.write(proc.stdout + proc.stderr)
             fail("runtime test compilation failed")
-        proc = subprocess.run([args.java, "-cp", str(out), "org.bky.bkysu.RuntimeTests"], text=True, capture_output=True)
+        proc = subprocess.run(
+            [args.java, "-cp", str(out) + os.pathsep + str(stdlib), "org.bky.bkysu.RuntimeTests"],
+            text=True, capture_output=True,
+        )
         if proc.returncode != 0:
             sys.stderr.write(proc.stdout + proc.stderr)
             fail("runtime tests failed")

@@ -7,6 +7,7 @@ param(
     [string]$KeyPassword = "",
     [string]$Output = "dist/BKYsu-v1.0.0.apk",
     [string]$Python = "",
+    [string]$KotlinLib = "",
     [switch]$SkipTests,
     [switch]$KeepIntermediates
 )
@@ -75,6 +76,37 @@ if (-not $Python) {
 if (-not $Python -or -not (Test-Path $Python)) { throw "Python 3 not found. Put python on PATH or pass -Python <path>." }
 $Python = (Resolve-Path $Python).Path
 
+if (-not $KotlinLib) {
+    $candidates = @()
+    if ($env:KOTLIN_LIB) { $candidates += $env:KOTLIN_LIB }
+    if ($env:GRADLE_HOME) { $candidates += (Join-Path $env:GRADLE_HOME "lib") }
+    $gradleHomes = @()
+    if ($env:GRADLE_USER_HOME) { $gradleHomes += $env:GRADLE_USER_HOME }
+    if ($env:USERPROFILE) { $gradleHomes += (Join-Path $env:USERPROFILE ".gradle") }
+    foreach ($homeDir in $gradleHomes) {
+        $dists = Join-Path $homeDir "wrapper\dists"
+        if (Test-Path $dists) {
+            $found = Get-ChildItem $dists -Recurse -Filter "kotlin-compiler-embeddable-*.jar" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+            if ($found) { $candidates += $found.DirectoryName }
+        }
+    }
+    foreach ($candidate in $candidates) {
+        if (-not $candidate -or -not (Test-Path $candidate)) { continue }
+        $compiler = Get-ChildItem $candidate -Filter "kotlin-compiler-embeddable-*.jar" -ErrorAction SilentlyContinue | Select-Object -First 1
+        $stdlib = Get-ChildItem $candidate -Filter "kotlin-stdlib-*.jar" -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($compiler -and $stdlib) { $KotlinLib = (Resolve-Path $candidate).Path; break }
+    }
+    if (-not $KotlinLib) {
+        throw "Kotlin compiler not found. Pass -KotlinLib <dir containing kotlin-compiler-embeddable-*.jar and kotlin-stdlib-*.jar>, or set KOTLIN_LIB, or have a Gradle distribution under GRADLE_USER_HOME."
+    }
+}
+$KotlinLib = (Resolve-Path $KotlinLib).Path
+$kotlinCompilerJar = Get-ChildItem $KotlinLib -Filter "kotlin-compiler-embeddable-*.jar" -ErrorAction SilentlyContinue | Select-Object -First 1
+$kotlinStdlibJar = Get-ChildItem $KotlinLib -Filter "kotlin-stdlib-*.jar" -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $kotlinCompilerJar -or -not $kotlinStdlibJar) {
+    throw "KotlinLib must contain kotlin-compiler-embeddable-*.jar and kotlin-stdlib-*.jar: $KotlinLib"
+}
+
 $buildToolsRoot = Join-Path $Sdk "build-tools"
 $buildTools = Get-ChildItem $buildToolsRoot -Directory | Sort-Object { try { [version]$_.Name } catch { [version]"0.0" } } -Descending | Select-Object -First 1
 $platforms = Get-ChildItem (Join-Path $Sdk "platforms") -Directory | Where-Object { $_.Name -match "^android-\d+$" } | Sort-Object { [int]($_.Name -replace "^android-", "") } -Descending
@@ -112,18 +144,18 @@ New-Item -ItemType Directory -Force $genDir, $classesDir, $dexDir | Out-Null
 $apk = if ([IO.Path]::IsPathRooted($Output)) { $Output } else { Join-Path $root $Output }
 $apk = [IO.Path]::GetFullPath($apk)
 
-Write-Host "1/9 verify pinned payload set against AppConstants.java"
-$constantsText = [IO.File]::ReadAllText((Join-Path $srcRoot "org\bky\bkysu\AppConstants.java"))
-$payloadRx = [regex]'new Payload\("([^"]+)",\s*"([0-9a-f]{64})",\s*(\d+)L\)'
+Write-Host "1/9 verify pinned payload set against AppConstants.kt"
+$constantsText = [IO.File]::ReadAllText((Join-Path $srcRoot "org\bky\bkysu\AppConstants.kt"))
+$payloadRx = [regex]'Payload\("([^"]+)",\s*"([0-9a-f]{64})",\s*(\d+)L\)'
 $payloadMatches = $payloadRx.Matches($constantsText)
-if ($payloadMatches.Count -ne 5) { throw "Expected exactly five pinned payloads in AppConstants.java, found $($payloadMatches.Count)." }
+if ($payloadMatches.Count -ne 5) { throw "Expected exactly five pinned payloads in AppConstants.kt, found $($payloadMatches.Count)." }
 $allowed = @("libbkyone_carrier.so", "libbkyone_ctl.so", "libbkyone_module.so", "libbkyone_getprop.so", "libbkyone_sample.so")
 $payloads = @()
 foreach ($m in $payloadMatches) {
     $name = $m.Groups[1].Value
     $expected = $m.Groups[2].Value
     $expectedSize = [long]$m.Groups[3].Value
-    if ($allowed -notcontains $name) { throw "Unexpected payload name in AppConstants.java: $name" }
+    if ($allowed -notcontains $name) { throw "Unexpected payload name in AppConstants.kt: $name" }
     if (@($payloads | Where-Object { $_.Name -eq $name }).Count -gt 0) { throw "Duplicate payload pin: $name" }
     $source = Join-Path $payloadRoot $name
     if (-not (Test-Path $source)) { throw "Payload missing: $source" }
@@ -142,7 +174,7 @@ if ($pinnedSet -ne $allowedSet) {
 
 if (-not $SkipTests) {
     Write-Host "2/9 run source-level tests"
-    & $Python (Join-Path $root "tests\run_tests.py") --app-root $root --javac $javac --java $java
+    & $Python (Join-Path $root "tests\run_tests.py") --app-root $root --kotlin-lib $KotlinLib --java $java
     if ($LASTEXITCODE -ne 0) { throw "Source-level tests failed" }
 } else {
     Write-Host "2/9 source-level tests skipped (-SkipTests)"
@@ -156,27 +188,32 @@ $baseApk = Join-Path $buildDir "base-unsigned.apk"
 & $aapt2 link -o $baseApk -I $androidJar --manifest $manifest --min-sdk-version 28 --target-sdk-version 28 --java $genDir $resZip
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link failed" }
 
-Write-Host "4/9 compile Java sources"
+Write-Host "4/9 compile R.java and Kotlin sources"
 $apiJar = (Resolve-Path (Join-Path $shizukuRoot "api-13.1.5-runtime.jar")).Path
 $providerJar = (Resolve-Path (Join-Path $shizukuRoot "provider-13.1.5-runtime.jar")).Path
 $aidlJar = (Resolve-Path (Join-Path $shizukuRoot "aidl-13.1.5-classes.jar")).Path
 foreach ($dependency in @($apiJar, $providerJar, $aidlJar)) {
     if (-not (Test-Path $dependency)) { throw "Missing vendored Shizuku runtime jar: $dependency" }
 }
-$sources = @(Get-ChildItem $srcRoot -Recurse -Filter *.java | ForEach-Object FullName)
-$sources += @(Get-ChildItem (Join-Path $genDir "org\bky\bkysu") -Filter R.java | ForEach-Object FullName)
-if ($sources.Count -lt 10) { throw "Java source list is incomplete." }
-$javacArgs = @("-encoding", "UTF-8", "-source", "8", "-target", "8", "-Xlint:-options", "-nowarn",
-    "-cp", "$androidJar$sep$apiJar$sep$providerJar$sep$aidlJar", "-d", $classesDir) + $sources
-& $javac @javacArgs
-if ($LASTEXITCODE -ne 0) { throw "javac failed" }
+$rJava = Join-Path $genDir "org\bky\bkysu\R.java"
+if (-not (Test-Path $rJava)) { throw "aapt2 did not generate R.java" }
+& $javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -nowarn -d $classesDir $rJava
+if ($LASTEXITCODE -ne 0) { throw "javac (R.java) failed" }
+$sources = @(Get-ChildItem $srcRoot -Recurse -Filter *.kt | ForEach-Object FullName)
+if ($sources.Count -lt 18) { throw "Kotlin source list is incomplete." }
+$appClasspath = @($androidJar, $classesDir, $apiJar, $providerJar, $aidlJar, $kotlinStdlibJar.FullName) -join $sep
+$compilerClasspath = Join-Path $KotlinLib "*"
+$kotlincArgs = @("-cp", $compilerClasspath, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect",
+    "-jvm-target", "1.8", "-nowarn", "-classpath", $appClasspath, "-d", $classesDir) + $sources
+& $java @kotlincArgs
+if ($LASTEXITCODE -ne 0) { throw "kotlinc failed" }
 
 Write-Host "5/9 dex application and Shizuku runtime classes"
 $classesJar = Join-Path $buildDir "classes.jar"
 & $jar cf $classesJar -C $classesDir .
 if ($LASTEXITCODE -ne 0) { throw "jar failed" }
 $d8Log = Join-Path $buildDir "d8.log"
-& $d8 --release --lib $androidJar --min-api 28 --output $dexDir $classesJar $apiJar $providerJar $aidlJar *> $d8Log
+& $d8 --release --lib $androidJar --min-api 28 --output $dexDir $classesJar $apiJar $providerJar $aidlJar $kotlinStdlibJar.FullName *> $d8Log
 $d8Code = $LASTEXITCODE
 if ($d8Code -ne 0) {
     Get-Content $d8Log -ErrorAction SilentlyContinue | Select-Object -Last 30 | ForEach-Object { Write-Host $_ }
@@ -260,7 +297,7 @@ if ($LASTEXITCODE -ne 0) { throw "APK contents verification failed" }
 $hash = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
 $length = (Get-Item -LiteralPath $apk).Length
 if (-not $SkipTests) {
-    & $Python (Join-Path $root "tests\run_tests.py") --app-root $root --javac $javac --java $java --apk $apk | Out-Host
+    & $Python (Join-Path $root "tests\run_tests.py") --app-root $root --kotlin-lib $KotlinLib --java $java --apk $apk | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Post-build tests failed" }
 }
 Write-Host "APK: $apk"
